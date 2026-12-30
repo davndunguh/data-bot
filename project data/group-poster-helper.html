@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Group Poster Helper</title>
+<meta name="claude:search" content="A helper for sharing a business poster to WhatsApp groups. Save a poster and caption, keep a list of groups, share by hand and tick off each group posted today.">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#10231d;--mute:#52665f;--line:#c5d4ce;--go:#0b6b50;--gotext:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1a16;--card:#172721;--ink:#e6f1ed;--mute:#9db4ab;--line:#34493f;--go:#4fd1a5;--gotext:#06251b;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1a16;--card:#172721;--ink:#e6f1ed;--mute:#9db4ab;--line:#34493f;--go:#4fd1a5;--gotext:#06251b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:32rem;margin:auto;padding:1rem}
+h1{font-size:1.7rem;margin:.5rem 0}
+h2{font-size:1.1rem;margin:1.5rem 0 .5rem}
+p{color:var(--mute);margin:.3rem 0}
+img{display:block;max-width:100%;margin:.5rem auto;border-radius:8px}
+textarea,input{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.7rem;margin:.3rem 0}
+button{font:inherit;font-weight:600;border:1px solid var(--go);background:var(--go);color:var(--gotext);border-radius:8px;padding:.7rem 1rem;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border-color:var(--line)}
+.row{display:flex;gap:.5rem;align-items:center}
+.row>*:first-child{flex:1}
+li{list-style:none;border-bottom:1px solid var(--line);padding:.5rem 0}
+ul{padding:0}
+label input{width:auto;margin-right:.6rem}
+#msg{min-height:1.5em;color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>Group Poster Helper</h1>
+<h2>Your poster</h2>
+<input type="file" id="file" accept="image/*" aria-label="Choose poster">
+<img id="pic" alt="Your poster" hidden>
+<textarea id="cap" rows="4" placeholder="Write your caption, price and phone number" aria-label="Caption"></textarea>
+<div class="row"><button id="share">Share poster</button><button class="alt" id="copy">Copy caption</button></div>
+<p id="msg" role="status"></p>
+<h2>Your groups</h2>
+<p id="count"></p>
+<ul id="list"></ul>
+<div class="row"><input id="name" placeholder="Group name" aria-label="Group name"><button id="add">Add group</button></div>
+<p>Tick up to 20 groups for this round. Tap Posted after sending to each one. Posted marks clear each new day.</p>
+<h2>Schedule</h2>
+<div class="row"><input type="date" id="date" aria-label="Date"><input type="time" id="time" aria-label="Time"></div>
+<p id="when" role="status"></p>
+<p><a id="cal" target="_blank" rel="noopener" style="color:var(--go)" hidden>Add reminder to Google Calendar</a></p>
+</main>
+<script>
+const $=id=>document.getElementById(id),today=new Date().toDateString();
+let s={img:'',cap:'',groups:[]};
+try{s=Object.assign(s,JSON.parse(localStorage.getItem('poster')||'{}'))}catch(e){}
+function save(){try{localStorage.setItem('poster',JSON.stringify(s))}catch(e){$('msg').textContent='This browser could not save your changes.'}}
+function draw(){
+  if(s.img){$('pic').src=s.img;$('pic').hidden=false}
+  $('list').textContent='';
+  s.groups.forEach((g,i)=>{
+    const li=document.createElement('li'),l=document.createElement('label'),c=document.createElement('input'),x=document.createElement('button');
+    li.className='row';c.type='checkbox';c.checked=!!g.pick;
+    c.onchange=()=>{
+      if(c.checked&&s.groups.filter(a=>a.pick).length>=20){c.checked=false;$('msg').textContent='You can choose up to 20 groups.';$('msg').scrollIntoView({block:'center'});return}
+      g.pick=c.checked;save();draw();
+    };
+    l.append(c,g.name);
+    const p=document.createElement('button');p.textContent=g.done===today?'Posted ✓':'Posted';p.className=g.done===today?'':'alt';p.hidden=!g.pick;
+    p.onclick=()=>{g.done=g.done===today?'':today;save();draw()};x.textContent='Remove';x.className='alt';
+    x.onclick=()=>{s.groups.splice(i,1);save();draw()};
+    li.append(l,p,x);$('list').append(li);
+  });
+  const sel=s.groups.filter(g=>g.pick);
+  $('count').textContent=s.groups.length?sel.length+' of 20 chosen, '+sel.filter(g=>g.done===today).length+' posted today':'Add the groups you post in.';
+  plan();
+}
+function plan(){
+  const d=s.date,t=s.time,w=$('when'),a=$('cal');
+  if(!d||!t){w.textContent='Pick a date and time for your next post.';a.hidden=true;return}
+  const at=new Date(d+'T'+t),names=s.groups.filter(g=>g.pick).map(g=>g.name);
+  w.textContent=(at<=new Date()?'Time to post: ':'Next post: ')+at.toLocaleString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const f=x=>[x.getFullYear(),x.getMonth()+1,x.getDate(),'T',x.getHours(),x.getMinutes(),'00'].map(v=>typeof v==='number'?String(v).padStart(2,'0'):v).join('');
+  a.href='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:'Post business poster',dates:f(at)+'/'+f(new Date(+at+18e5)),details:'Groups: '+names.join(', ')});
+  a.hidden=false;
+}
+for(const k of ['date','time']){$(k).value=s[k]||'';$(k).oninput=()=>{s[k]=$(k).value;save();plan()}}
+setInterval(plan,30000);
+$('cap').value=s.cap;
+$('cap').oninput=()=>{s.cap=$('cap').value;save()};
+$('file').onchange=()=>{
+  const f=$('file').files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{const im=new Image();im.onload=()=>{
+    const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=im.width*k;c.height=im.height*k;
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    s.img=c.toDataURL('image/jpeg',.85);save();draw();
+  };im.src=r.result};
+  r.readAsDataURL(f);
+};
+async function copy(){try{await navigator.clipboard.writeText(s.cap);return true}catch(e){$('cap').select();return document.execCommand('copy')}}
+$('copy').onclick=async()=>{$('msg').textContent=await copy()?'Caption copied.':'Press and hold the caption to copy it.'};
+$('add').onclick=()=>{const n=$('name').value.trim();if(n){s.groups.push({name:n,done:''});$('name').value='';save();draw()}};
+$('share').onclick=async()=>{
+  if(!s.img){$('msg').textContent='Choose your poster first.';return}
+  const b=atob(s.img.split(',')[1]),u=Uint8Array.from(b,ch=>ch.charCodeAt(0));
+  const data={files:[new File([u],'poster.jpg',{type:'image/jpeg'})],text:s.cap};
+  copy();
+  try{
+    if(!navigator.canShare||!navigator.canShare(data))throw new Error('unsupported');
+    await navigator.share(data);
+  }catch(e){
+    if(e.name!=='AbortError')$('msg').textContent='Direct sharing is blocked here. Open the group in WhatsApp, attach the poster from your gallery and paste the caption.';
+  }
+};
+draw();
+</script>
+</body>
+</html>
